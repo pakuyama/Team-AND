@@ -47,7 +47,8 @@ const MAGIC = 0xA5                     // 우리 팀 패킷 표시
 const IR_PIN = DigitalPin.P1
 const MOVE_TIME = 150                  // 서보 이동 시간(ms)
 const REPEAT_MS = 150                  // 누르고 있을 때 반복 간격(ms)
-const BEEP_FREQ = 880                  // 알림음 높이(Hz)
+const BEEP_FREQ = 1500                 // 알림음 높이(Hz). 작은 스피커라 낮은 소리(880)보다 높은 소리가 더 크게 들림
+const BEEP_VOLUME = 255                // 소리 크기 (0~255, 기본 128)
 const BEEP_MS = 500                    // 알림음 길이(ms). 소리가 끝난 뒤에 움직임
 const BEEP_GAP = 800                   // 이 시간(ms) 넘게 멈춰 있다가 움직일 때만 소리 (계속 움직이는 중에는 안 남)
 //                엄지 검지 중지 약지 새끼 회전대
@@ -351,6 +352,7 @@ input.onLogoEvent(TouchButtonEvent.Pressed, function () {
 
 // ---------------- 메인 루프 ----------------
 music.setBuiltInSpeakerEnabled(true)
+music.setVolume(BEEP_VOLUME)
 serial.setBaudRate(BaudRate.BaudRate115200)
 // 기본 버퍼(약 20바이트)는 명령 한 줄보다 작아서 글자가 빠짐 -> 넉넉하게
 serial.setTxBufferSize(128)
