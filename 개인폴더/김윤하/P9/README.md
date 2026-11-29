@@ -8,7 +8,7 @@
 
 | 기능 | 설명 | 코드 |
 |---|---|---|
-| ✋ **웹캠 따라 하기** | PC 웹캠이 손을 감지하면 로봇 손이 따라 합니다 | [P7](../P7) |
+| ✋ **웹캠 따라 하기** | PC 웹캠 또는 **XIAO CCTV 영상**으로 손을 감지하면 로봇 손이 따라 합니다 | [P7](../P7) + XIAO 영상 받기 |
 | 📹 **XIAO CCTV** | XIAO ESP32S3로 CCTV처럼 감시합니다 (실시간 영상, 움직임 감지) | [김다혜 P4](../../김다혜/P4) |
 | 🎮 **리모컨 동작** | 리모컨 버튼으로 정해진 동작을 따라 합니다 | [P7](../P7) |
 | 🔔 **움직이기 전 알림음** | 움직이기 전에 0.5초 동안 소리를 낸 뒤 움직입니다 | [P7](../P7) + 소리 크기 키움 |
@@ -17,6 +17,7 @@
 PC (web_server.py + 웹캠) ─USB─ micro:bit ① pc_bridge  ~~ 무선 ~~  micro:bit ② robot_hub ─ 확장보드 ─ 서보 6개
                                                                     └ IR 수신기 ← 리모컨
 XIAO ESP32S3 Sense (CCTV) ─와이파이─ 휴대폰 / 노트북 브라우저
+          └─와이파이─ PC 웹 서버 (웹캠 대신 XIAO 영상으로 따라 하기, CCTV와 동시에 가능)
 ```
 
 ## 시연 영상
@@ -32,7 +33,7 @@ XIAO ESP32S3 Sense (CCTV) ─와이파이─ 휴대폰 / 노트북 브라우저
 | micro:bit ② 로봇 손 (확장보드) | `microbit/robot_hub.ts` | MakeCode (확장 **MakerBit-IR-Receiver** 추가) |
 | micro:bit ① PC 쪽 (USB) | `microbit/pc_bridge.ts` | MakeCode |
 | XIAO ESP32S3 Sense | `xiao_cctv/esp32s3_cctv/` 폴더 통째로 | Arduino IDE |
-| PC | `web/run_web.bat` 실행 | Python |
+| PC | `web/run_web.bat` (웹캠) 또는 `web/run_web_xiao.bat` (XIAO 영상) 실행 | Python |
 
 **MakeCode로 넣는 방법** (makecode.microbit.org)
 1. 새 프로젝트를 만듭니다.
@@ -72,6 +73,18 @@ XIAO ESP32S3 Sense (CCTV) ─와이파이─ 휴대폰 / 노트북 브라우저
 2. **✋ 따라 하기** 버튼이나 리모컨 **EQ**를 누르면 로봇 micro:bit 화면에 ♥가 뜹니다.
 3. 웹캠에 손을 보여 주면 로봇 손이 따라 합니다.
 
+**XIAO CCTV 영상으로 따라 하기**
+- 손 인식은 PC가 하고, 카메라만 웹캠 대신 XIAO CCTV 영상을 씁니다. XIAO 코드는 바꿀 필요가 없습니다.
+- CCTV는 최대 3대까지 동시에 볼 수 있어서, 휴대폰으로 CCTV를 보면서 따라 하기도 할 수 있습니다.
+
+1. PC를 XIAO와 **같은 와이파이**에 연결합니다.
+2. `web/run_web_xiao.bat`의 `set XIAO=` 뒤를 CCTV 화면 주소의 IP로 바꿉니다. XIAO를 다시 켜면 IP가 바뀔 수 있습니다.
+3. `run_web_xiao.bat`을 실행하고, 웹캠 따라 하기와 같은 방법으로 씁니다.
+   직접 실행할 때는 `python web_server.py --camera <XIAO IP>`를 입력합니다.
+4. CCTV 설정에서 해상도를 **QVGA(320×240)**로 하면 더 부드럽습니다.
+   - 640×480: 1초에 약 16장
+   - 320×240: 1초에 약 24장
+
 **XIAO CCTV**
 - 실시간 영상: 최대 3대까지 동시에 볼 수 있습니다.
 - 움직임 감지: 화면이 바뀌면 "⚠ 움직임 감지"가 뜹니다.
@@ -90,6 +103,7 @@ XIAO ESP32S3 Sense (CCTV) ─와이파이─ 휴대폰 / 노트북 브라우저
 | XIAO CCTV 실시간 영상 (휴대폰) | ✅ 정상 |
 | 움직임 감지, 스냅샷 | ✅ 정상 |
 | 화면 방향 | XIAO를 거꾸로 설치해서 설정에서 **상하 반전**을 켰습니다 |
+| XIAO CCTV 영상으로 따라 하기 | ✅ 정상 (와이파이가 가끔 멈추면 영상이 잠깐 끊길 수 있습니다) |
 
 **참고**
 - XIAO를 PC에 USB로 꽂은 채 시리얼 창을 열고 닫으면, USB 신호 때문에 XIAO가 다시 시작됩니다.

@@ -11,6 +11,7 @@ PC 웹캠 하나로
 
 실행:  python web_server.py                 (카메라 0번, micro:bit 자동 검색)
        python web_server.py --camera 1      (다른 카메라)
+       python web_server.py --camera http://192.168.0.20:81/stream   (XIAO ESP32S3 CCTV 영상)
        python web_server.py --port COM5     (micro:bit 포트 직접 지정)
        python web_server.py --http 8080     (웹 포트 변경, 기본 8000)
 접속:  이 PC에서 http://localhost:8000
@@ -22,6 +23,8 @@ import os
 import socket
 import threading
 import time
+import http.client
+import urllib.error
 import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
@@ -42,10 +45,12 @@ def clamp(v, a, b):
 
 # ---------------------------------------------------------------- 카메라
 class Camera:
-    """PC 웹캠. 영상을 JPEG로 만들어 둠 (거울 모드)."""
+    """source: 웹캠 번호(0, 1, ...) 또는 MJPEG 영상 주소(XIAO ESP32S3 CCTV 영상).
+    영상을 JPEG로 만들어 둠. 웹캠은 거울 모드."""
 
     def __init__(self, source):
         self.source = source
+        self.is_url = isinstance(source, str)
         self.jpeg = None
         self.ok = False
         self.enabled = True                    # 웹에서 켜고 끔
@@ -65,14 +70,15 @@ class Camera:
 
     def _run(self):
         off_img = self._placeholder("Camera OFF")
-        fail_img = self._placeholder(f"No camera {self.source}")
+        fail_img = self._placeholder("ESP32 camera not reachable" if self.is_url
+                                     else f"No camera {self.source}")
         while True:
             if not self.enabled:               # 꺼져 있으면 장치를 열지 않음
                 self.ok = False
                 self._set(off_img)
                 time.sleep(0.3)
                 continue
-            if not self._stream():
+            if not (self._stream_url() if self.is_url else self._stream()):
                 self._set(fail_img)            # 열지 못함 -> 2초 뒤 다시
                 for _ in range(20):
                     if not self.enabled:
@@ -103,6 +109,44 @@ class Camera:
             if time.time() - t0 >= 1:
                 self.fps, t0, n = n / (time.time() - t0), time.time(), 0
         cap.release()
+        return True
+
+    def _stream_url(self):
+        """MJPEG 주소 (ESP32 카메라). JPEG를 다시 압축하지 않고 그대로 넘김. 연결 못 하면 False"""
+        try:
+            r = urllib.request.urlopen(self.source, timeout=5)
+        except (urllib.error.URLError, OSError, ValueError) as e:
+            print(f"[카메라] {self.source} 연결 실패: {e}")
+            return False
+        print(f"[카메라] {self.source} 연결됨")
+        buf = b""
+        t0, n = time.time(), 0
+        try:
+            with r:
+                while self.enabled:
+                    chunk = r.read1(65536)
+                    if not chunk:
+                        break
+                    buf += chunk
+                    while True:                        # 완성된 JPEG(FFD8 ~ FFD9) 꺼내기
+                        s = buf.find(b"\xff\xd8")
+                        if s < 0:
+                            buf = buf[-1:]
+                            break
+                        e = buf.find(b"\xff\xd9", s + 2)
+                        if e < 0:
+                            buf = buf[s:]
+                            break
+                        self.ok = True
+                        self._set(buf[s:e + 2])
+                        buf = buf[e + 2:]
+                        n += 1
+                    if len(buf) > 2_000_000:           # 이상한 데이터가 쌓이면 비움
+                        buf = b""
+                    if time.time() - t0 >= 1:
+                        self.fps, t0, n = n / (time.time() - t0), time.time(), 0
+        except (OSError, http.client.HTTPException) as e:
+            print(f"[카메라] 영상 끊김: {e}")
         return True
 
     def get(self):
@@ -378,15 +422,28 @@ def lan_ip():
         return None
 
 
+def camera_source(text):
+    """'0' -> 웹캠 0번,  '192.168.0.20' -> http://192.168.0.20:81/stream,  주소는 그대로"""
+    text = text.strip()
+    if text.isdigit():
+        return int(text)
+    if not text.startswith(("http://", "https://")):
+        text = "http://" + text
+        if text.count(":") == 1:               # 포트가 없으면 ESP32 영상 포트(81)와 /stream
+            text += ":81/stream"
+    return text
+
+
 def main():
     ap = argparse.ArgumentParser(description="AiHand 최종 - 웹 제어 + 웹캠 손 따라 하기")
-    ap.add_argument("--camera", type=int, default=0, help="웹캠 번호 (기본 0)")
+    ap.add_argument("--camera", default="0",
+                    help="웹캠 번호(기본 0) 또는 ESP32 카메라 IP·영상 주소 (예: 192.168.0.20)")
     ap.add_argument("--port", help="micro:bit COM 포트 (생략하면 자동 검색)")
     ap.add_argument("--http", type=int, default=8000, help="웹 서버 포트 (기본 8000)")
     args = ap.parse_args()
 
     hub = Hub(args.port)
-    cam = Camera(args.camera)
+    cam = Camera(camera_source(args.camera))
     server = ThreadingHTTPServer(("0.0.0.0", args.http), make_handler(cam, hub))
     server.daemon_threads = True
     print(f"\n웹 주소:  http://localhost:{args.http}")
