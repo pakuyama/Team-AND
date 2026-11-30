@@ -1,88 +1,73 @@
-# Team-AND · 웹캠 손 추적 → uHand 로봇 손 제어
+# P1 · 웹캠으로 손 따라 하기 (김다혜)
 
-웹캠으로 사람 손을 인식해서, Hiwonder uHand(micro:bit 확장보드) 로봇 손이 같은 모양을 따라 하도록 만드는 프로젝트예요.
-
-```
-웹캠 ─▶ PC (MediaPipe Hands) ─USB 시리얼─▶ micro:bit ─▶ 확장보드 ─▶ 서보 5개
-```
-
-## 폴더 구조
+PC 웹캠으로 사람 손을 인식해서 Hiwonder uHand 로봇 손이 **손가락 5개 + 손목 회전**을 그대로 따라 해요. 실제 로봇에서 동작을 확인했어요.
 
 ```
-pc/
-  hand_tracker.py   # 웹캠 손 인식 + 각도 전송
-  requirements.txt
-microbit/
-  main.py           # 각도 수신 + 서보 제어 (MicroPython)
+웹캠 ─▶ PC (MediaPipe Hands) ─USB 시리얼─▶ micro:bit ─시리얼(P12/P8)─▶ uHand 확장보드 ─▶ 서보 6개
 ```
+
+## 지금 쓰는 파일
+| 파일 | 어디에 | 설명 |
+|---|---|---|
+| `pc/hand_tracker_v3.py` | PC | 손가락 5개 + 손목 비틀림 인식, 자동 보정 |
+| `pc/requirements.txt` | PC | 필요한 파이썬 패키지 |
+| `microbit/main_hiwonder.py` | micro:bit | PC에서 받은 각도를 uHand 보드 서보 명령으로 바꿔서 보냄 |
+
+<details>
+<summary>이전 버전 (기록용)</summary>
+
+| 파일 | 설명 |
+|---|---|
+| `pc/hand_tracker.py` | 첫 버전 (손가락 5개, 고정 보정값) |
+| `pc/hand_tracker_v2.py` | 엄지 인식 개선 + 자동 보정 (손목 없음) |
+| `microbit/main.py` | 서보가 micro:bit 핀에 직접 연결된 경우용. **uHand 보드에서는 동작 안 함** |
+</details>
 
 ## 실행 방법
 
 ### 1. micro:bit
-1. [python.microbit.org](https://python.microbit.org) 에서 `microbit/main.py` 내용을 붙여넣고 micro:bit에 플래시해요.
-2. **`SERVO_PINS`를 보드에 맞게 꼭 수정하세요.** (현재 값은 예시)
-3. 플래시 후 웃는 얼굴이 뜨면 대기 상태예요.
+1. [python.microbit.org](https://python.microbit.org)에 `microbit/main_hiwonder.py` 내용을 붙여넣어요.
+2. **저장하기**로 `.hex` 파일을 받아서 `MICROBIT` 드라이브에 복사해요 (또는 **micro:bit로 전송**).
+3. 화면에 체크(✓)가 뜨면 준비 완료. 보드 전원(어댑터) 연결, 스위치 ON.
 
-> MakeCode를 쓴다면: Hiwonder 확장을 추가하고, `시리얼 줄바꿈까지 읽기` → `,`로 나누기 → 각 값을 해당 손가락 서보 각도로 설정하면 같은 동작이 돼요.
-
-### 2. PC
-Python 3.9~3.12 권장 (mediapipe 호환 버전 때문)
-
+### 2. PC (Python 3.9~3.12)
+Anaconda를 쓴다면 전용 환경을 만드는 걸 추천해요 (다른 프로젝트 패키지와 충돌 방지).
 ```bash
+conda create -n hand python=3.11 -y
+conda activate hand
 cd pc
 pip install -r requirements.txt
-python hand_tracker.py --list            # 포트 확인
-python hand_tracker.py --no-serial       # 로봇 없이 인식만 테스트
-python hand_tracker.py --port COM3       # 실제 실행 (포트는 본인 환경에 맞게)
+python hand_tracker_v3.py --list           # micro:bit 포트 확인 (예: COM5)
+python hand_tracker_v3.py --port COM5      # 실행
 ```
+- 손을 보여 주고 **주먹↔펴기, 손목 좌우 비틀기를 3~4번** 하면 자동으로 보정돼요.
+- 키: **R** = 보정 다시 하기(지금 자세가 손목 가운데), **ESC** = 종료
+- `--no-serial` = 로봇 없이 인식만 테스트
 
-ESC를 누르면 종료돼요.
-
-## 프로토콜
-
-PC → micro:bit, 115200bps, 한 줄에 하나씩:
-
-```
-엄지,검지,중지,약지,소지\n     예) 180,0,0,180,180\n
-```
-각 값은 0(완전히 굽힘) ~ 180(완전히 폄).
-
-## 보정 팁
-- 손가락이 덜 펴지거나 덜 굽혀지면 `hand_tracker.py`의 `RATIO_RANGE` 값을 조정하세요. 화면에 실시간 각도가 표시돼요.
-- 특정 손가락이 반대로 움직이면 `microbit/main.py`의 `REVERSE`를 `True`로 바꾸세요.
-- 서보가 떨리면 `SMOOTHING`을 올리거나 `SEND_INTERVAL`을 늘리세요.
-
-## Hiwonder uHand 보드용 버전 (실제 로봇에서 동작 확인)
-
-uHand 확장보드는 micro:bit 핀으로 서보를 직접 구동하지 않고, 보드 칩에 시리얼(P12=TX, P8=RX, 115200bps) 명령을 보내는 방식이에요. 이 보드에서는 아래 파일을 써 주세요.
-
-| 파일 | 설명 |
+## micro:bit 화면 보는 법
+| 표시 | 뜻 |
 |---|---|
-| `microbit/main_hiwonder.py` | PC에서 받은 각도를 Hiwonder 서보 명령(0x55 0x55 프레임)으로 변환해 보드에 전송 |
-| `pc/hand_tracker_v2.py` | 엄지 인식 개선 + 자동 보정 (실행 후 주먹↔펼치기를 3~4번, R 키로 리셋) |
+| 체크(✓) | 실행 중 |
+| 왼쪽 위 점 깜빡임 | PC 신호 받는 중 |
+| 가운데 점 깜빡임 | 로봇에 명령 보내는 중 |
 
-```bash
-python hand_tracker_v2.py --port COM5
-```
+## 우리 로봇 보정값 (`main_hiwonder.py` 위쪽)
+| 설정 | 값 | 뜻 |
+|---|---|---|
+| `REVERSE` | 엄지만 `True` | 엄지 방향이 반대 |
+| `PULSE_MIN/MAX` | 엄지 800~2200, 나머지 900~2100 | 서보 펄스 범위 (엄지: 800=폄, 2200=접힘) |
+| `WRIST_MIN/MAX` | 1000~2000 | 손목(6번 모터) 범위. 반대로 돌면 `WRIST_REVERSE = True` |
 
-micro:bit 화면: 체크(✓) = 실행 중, 왼쪽 위 점 = PC 신호 수신, 가운데 점 = 로봇에 명령 전송.
+## 통신 형식
+- **PC → micro:bit** (USB, 115200bps): `엄지,검지,중지,약지,소지,손목\n` (각 0~180, 0=접힘 / 180=폄, 손목 90=가운데). 손목 없이 5개만 보내도 돼요.
+- **micro:bit → uHand 보드** (P12=TX, P8=RX, 115200bps): `55 55 [길이] 03 [개수] [시간L] [시간H] ([서보번호] [펄스L] [펄스H])…`
+  - uHand 보드는 micro:bit 핀으로 서보를 직접 돌리지 않고, 보드 칩에 이 명령을 보내야 움직여요.
 
-보정값(우리 로봇 기준): 엄지는 방향 반대(`REVERSE`), 펄스 범위 800(펼침)~2200(접힘). 다른 손가락은 900~2100.
-
-> 기존 `microbit/main.py`는 서보가 micro:bit 핀에 직접 연결된 경우용이에요.
-
-## 손목 회전 추가 (hand_tracker_v3)
-
-웹캠에서 문고리 돌리듯 손을 비틀면 로봇 손목(6번 모터)도 같이 돌아가요.
-
-| 파일 | 설명 |
+## 문제 해결
+| 증상 | 해결 |
 |---|---|
-| `pc/hand_tracker_v3.py` | v2 + 손목 비틀림 인식(MediaPipe 3D 좌표로 손바닥 방향 계산). 손가락 5개 + 손목 1개, 총 6개 값을 전송 |
-| `microbit/main_hiwonder.py` | 6번째 값(손목)을 받으면 6번 모터를 돌려요. 5개만 오면 손가락만 움직여서 v2와도 호환돼요 |
-
-```bash
-python hand_tracker_v3.py --port COM5
-```
-
-- 처음 손을 인식한 자세가 손목 가운데(Wrist: 90)가 돼요. R 키로 기준을 다시 잡을 수 있어요.
-- 손목 범위: `WRIST_MIN`=1000, `WRIST_MAX`=2000 (안전한 범위). 반대로 돌면 `WRIST_REVERSE = True`.
+| `A module that was compiled using NumPy 1.x cannot be run in NumPy 2.x` | numpy 2.x 충돌이에요. 위처럼 전용 환경을 만들고 `requirements.txt`로 설치하세요 (`numpy<2`) |
+| 웹캠은 켜지는데 로봇이 안 움직임 | micro:bit 왼쪽 위 점이 안 깜빡이면 `main_hiwonder.py`가 안 들어갔거나 포트가 틀린 것(`--list`로 확인). 둘 다 깜빡이는데 안 움직이면 보드 전원·스위치 확인 |
+| `MICROBIT` 드라이브가 안 보임 | 충전 전용 케이블일 수 있어요. 데이터 케이블로 바꾸고 PC 본체에 직접 꽂기 |
+| 특정 손가락이 반대로 움직임 | `main_hiwonder.py`의 `REVERSE`에서 그 손가락을 `True`로 |
+| 엄지가 끝까지 안 접힘 | 실행 후 엄지를 끝까지 접었다 폈다 몇 번 하기 (자동 보정). 그래도 안 되면 `PULSE_MIN/MAX` 범위 확인 |
